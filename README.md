@@ -433,7 +433,33 @@ Rebalance executes validation in stages: caller/pause/deadline/supply, then targ
 - real V2/V3 execution and both migration directions, test-harness scenario separation
 
 
-Planned tests must use both controlled scenarios and real mainnet-fork integrations in the same test file, using separate test contracts or test functions. Market conditions at the fixed block must be recorded rather than presumed. F01 uses the actual fixed pools and oracle. F02 validates real production configuration when conditions permit; if unavailable, assert the specified rejection and report the unexecuted path. A test-only harness may supplement but cannot substitute for production-path verification. Detailed acceptance criteria are specified in the [detailed specification](liquidity%20vault产品设计.md).
+Planned tests must use both controlled scenarios and real mainnet-fork integrations in the same test file, using separate test contracts or test functions. Market conditions at the fixed block must be recorded rather than presumed. F01 uses the actual fixed pools and oracle. F02 validates real production configuration when conditions permit; if unavailable, assert the specified rejection and report the unexecuted path. A test-only harness may supplement but cannot substitute for production-path verification. The [product design (中文)](liquidity%20vault产品设计.md) defines user-facing behavior. Detailed technical acceptance follows.
+
+### Detailed acceptance cases
+
+**T01 – T03: cash accounting**
+
+- Initial seed Admin only; empty registered position and zero prior core balances, at least 100e6 USDC, WETH>0, 6→18 scale ×1e12. Verify asset receipts, allowance, minShares, deadline equality and expiry. Clear empty core balances permissionlessly with fixed recipient exact receipt; reject empty clear; no noncore/LP/NFT recovery.
+- Later Idle deposit both underlying sides positive and caps positive; min floored proportional shares, actual used inputs rounded up, unused input never transferred. Preview ignores caller/pause/approval, rejects active mode, old initial balance, zero underlying side or invalid amount; test exact errors. Paused check precedes deadline and mode. ALV transfer changes owner entitlement; cannot transfer to vault itself.
+- Redeem using pre-burn S, idle output floors, V3 fees collected before idle snapshot. Test both single-sided outcomes, zero-side min zero, both output zero or active proportional LP/L zero, min failure and full redeem. Actual outputs only; skip zero transfers. Atomically reconcile burn, assets, holdings and events.
+
+**T04 – T05: position accounting**
+
+- V2 register actual LP delta, verify precise add/remove, desired amounts cap and both entry minima, clear approvals, preserve unused amounts. For Pair-held LP J before partial removal h, allocate floor(actual returned × h/(h+J)) plus pre-withdrawal idle share; excess shared. Test J=0/J>0 and INSUFFICIENT_LIQUIDITY_BURNED rollback.
+- V3 check fixed NFPM/factory/pool identity, token order, fee/spacing, tokenId and L. Collect all existing fees first; partial floor L, decrease and collect. Last exit collect→decrease-all→collect, verify L/tokensOwed zero, burn; fees counted once. Unregistered assets excluded; additions to registered NFT shared. Final redeem returns all actual core balances, clears position/range and retains pause.
+
+**T06 – T09: migration and authority**
+
+- Observe [1800,0] on 0.05% reference pool; history, positive liquidity, round negative mean tick toward negative infinity, valid trading spot, failed checks (false,0,0). Bounds [-887220,887220] aligned to 60, ordered; both ticks strictly inside, equality rejected. No V3 oracle gate in V2.
+- Same V2, same V3 range, original Idle one/both sides missing: NoChange after structural checks, no oracle, trade, minima. Otherwise requested V3 precheck before old position closes. Old active exit leaves one/both sides missing: Switched to Idle. Entry from Idle demands zero exit minima; both entry minima >0, enforce actual amount desired/allowance; check ReceiptMismatch if successful external call produces wrong amounts or credentials. Actual entry failure rolls back old exit; test V2↔V3, Recentered, out-of-range still V3.
+- Restore exactly one side only in positive-supply, unpaused Idle; admin input greater than zero and strictly less than available, positive minOut, fixed direct V2 route/output to vault; test invalid input/mode, pause, user authority, exact receipts and approvals, failure atomic. Explicit exit available while paused/invalid oracle; no user assets to admin.
+- Mode/pause matrix, Admin/owner permission and duplicate status errors; last share while paused retains pause; reseed only after resume and empty cleanup. Test read APIs and all event params. NoChange only StrategyEvaluated. Changed event reports caller and post-operation registered tokenId/LP (both zero for Idle); true rebalance emits Changed followed by Evaluated, active last redemption Changed then Redeemed, Idle last only Redeemed.
+
+**T10 – F02: invariant and integrations**
+
+- ALV supply equals known holder balance sum; at most one registered venue; assets reconcile with actual transfer deltas, no hidden double counting. Verify failure rollback (including approvals and events), explicit error selectors in stage order.
+- Fork at block 24,000,000 verify actual chain IDs, asset/pool addresses, fee, spacing, token order, historical observations and independent signed mean tick. Real V2/V3 interactions, both directions when conditions permit; harness cannot substitute for actual oracle validation and production path. If actual path unavailable record it and expected rejection.
+- Minimal V2 Router/Factory/Pair and V3 NPM/Factory/Pool ABI in same file; V3Migrator only design reference, not a dependency. Fixed recipient exclusively for empty vault core assets.
 
 ## Planned Repository Structure
 
